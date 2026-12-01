@@ -420,6 +420,7 @@
     <img id="newContactSelfiePreview" class="new-contact-selfie-preview hidden" alt="Selfie preview" />
     <div class="new-contact-selfie-banner" id="newContactSelfieBanner">Take a selfie with your new contact!</div>
     <button type="button" class="new-contact-selfie-flip" id="newContactSelfieFlipBtn" onclick="flipCameraOverlay()" title="Switch camera" aria-label="Switch camera"><i data-lucide="switch-camera" aria-hidden="true"></i></button>
+    <button type="button" class="new-contact-selfie-flash hidden" id="newContactSelfieFlashBtn" onclick="toggleCameraFlash()" title="Flash" aria-label="Flash off" aria-pressed="false"><i data-lucide="zap-off" aria-hidden="true"></i></button>
     <button class="new-contact-selfie-skip" id="newContactSelfieSkipBtn" onclick="closeNewContactSelfieOverlay({navigate:true})"><i data-lucide="x" aria-hidden="true"></i></button>
     <button class="new-contact-selfie-capture" id="newContactSelfieCaptureBtn" onclick="captureContactSelfie()"><i data-lucide="camera" aria-hidden="true"></i></button>
     <div id="newContactSelfieReview" class="new-contact-selfie-review hidden">

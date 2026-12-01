@@ -1731,13 +1731,25 @@ async function openNewContactSelfieOverlay(contactId, contactName) {
     await _openCameraOverlay(`Take a selfie with ${newContactSelfieContactName}!`);
 }
 
+let cameraOverlayOnLibrary = null;
+
+/** The overlay's library button: open the picker inside the tap, then close the camera. */
+function chooseFromLibraryInCameraOverlay() {
+    const onLibrary = cameraOverlayOnLibrary;
+    if (!onLibrary) return;
+    onLibrary();          // the file picker only opens from inside the tap
+    closeSelfieOverlay();
+}
+
 // Chat and other features open the same overlay with a custom Use handler.
 // facingMode 'environment' starts on the rear camera (offerings photograph
 // things, not people); the flip button still switches.
-async function openCameraOverlay({ banner, context, onUse, facingMode }) {
+// onLibrary, when given, shows a "Choose from library" button left of the shutter.
+async function openCameraOverlay({ banner, context, onUse, facingMode, onLibrary }) {
     cameraOverlayMode = 'chatPhoto';
     cameraOverlayContext = context || null;
     cameraOverlayOnUse = typeof onUse === 'function' ? onUse : null;
+    cameraOverlayOnLibrary = typeof onLibrary === 'function' ? onLibrary : null;
     contactSelfieId = null;
     newContactSelfieId = null;
     await _openCameraOverlay(banner || 'Send a photo', facingMode === 'environment' ? 'environment' : 'user');
@@ -1758,6 +1770,8 @@ function _resetSelfieOverlayUi() {
     if (captureBtn) captureBtn.classList.remove('hidden');
     if (review) review.classList.add('hidden');
     if (flipBtn) flipBtn.style.display = '';
+    const libraryBtn = document.getElementById('newContactSelfieLibraryBtn');
+    if (libraryBtn) libraryBtn.classList.toggle('hidden', !cameraOverlayOnLibrary);
     _updateCameraMirrorClasses();
     _updateCameraFlashButton();
 }
@@ -1865,6 +1879,8 @@ function _showSelfieReviewUi(canvas) {
     if (captureBtn) captureBtn.classList.add('hidden');
     if (review) review.classList.remove('hidden');
     if (flipBtn) flipBtn.style.display = 'none';
+    const libraryBtn = document.getElementById('newContactSelfieLibraryBtn');
+    if (libraryBtn) libraryBtn.classList.add('hidden');
     _updateCameraMirrorClasses();
     _updateCameraFlashButton();
 }
@@ -1924,6 +1940,9 @@ function closeSelfieOverlay() {
     cameraOverlayMode = null;
     cameraOverlayContext = null;
     cameraOverlayOnUse = null;
+    cameraOverlayOnLibrary = null;
+    const libraryBtn = document.getElementById('newContactSelfieLibraryBtn');
+    if (libraryBtn) libraryBtn.classList.add('hidden');
     cameraFacingMode = 'user';
     void lockAppToPortrait();
     if (wasContactSelfie && newCid) {
@@ -1973,6 +1992,14 @@ async function captureContactSelfie() {
         return c;
     });
 
+    // Microanimation: a quick shutter blink, so you know the photo was taken.
+    const overlay = document.getElementById('newContactSelfieOverlay');
+    if (overlay) {
+        const blink = document.createElement('div');
+        blink.className = 'camera-shutter-blink';
+        overlay.appendChild(blink);
+        setTimeout(() => blink.remove(), 320);
+    }
     _showSelfieReviewUi(canvas);
     if (btn) btn.disabled = false;
 }

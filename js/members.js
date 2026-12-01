@@ -3,10 +3,9 @@ async function loadMembersList() {
     const el = document.getElementById('membersListContent');
     if (!el) return;
 
-    const monthAgo = new Date(Date.now() - 30 * APP_TIMING.DAY_MS).toISOString();
     const issueTypes = parseIssueTypes(selectedGroup.constitution);
 
-    const [{ data, error }, { data: sponsorships }, { data: txns }, myDelegates, power] = await Promise.all([
+    const [{ data, error }, { data: sponsorships }, { data: flowRows }, myDelegates, power] = await Promise.all([
         db.from('members')
             .select('*, profiles(display_name, profile_image_url)')
             .eq('group_id', selectedGroup.id)
@@ -16,13 +15,10 @@ async function loadMembersList() {
             .select('candidate_id, sponsor:profiles!sponsorships_sponsor_id_fkey(display_name)')
             .eq('group_id', selectedGroup.id)
             .eq('status', 'claimed'),
-        // Peer transactions only. Minted daily income (from_user null) is the same
-        // for every member, so counting it would bury the earned-income signal.
-        db.from('transactions')
-            .select('from_user, to_user, amount, fee')
-            .eq('group_id', selectedGroup.id)
-            .gte('created_at', monthAgo)
-            .not('from_user', 'is', null),
+        // Received and sent per member over the last 30 days, summed on the
+        // server (peer payments only: minted daily income is the same for
+        // everyone, so counting it would bury the earned-income signal).
+        db.rpc('group_member_flows', { p_group_id: selectedGroup.id, p_days: 30 }),
         issueTypes.length ? fetchMyDelegations(selectedGroup.id) : Promise.resolve({}),
         issueTypes.length ? fetchVotingPower(selectedGroup.id) : Promise.resolve({})
     ]);
@@ -32,9 +28,13 @@ async function loadMembersList() {
         return;
     }
 
-    // Update member count display
+    // Update member count display. The list stops at the API's row limit, so
+    // past that the count comes from groups.member_count instead.
+    const activeCount = data.length < API_MAX_ROWS
+        ? data.length
+        : Math.max(data.length, Number(selectedGroup.member_count) || 0);
     const countEl = document.getElementById('memberCountDisplay');
-    if (countEl) countEl.textContent = `${data.length} active member${data.length === 1 ? '' : 's'}`;
+    if (countEl) countEl.textContent = `${activeCount} active member${activeCount === 1 ? '' : 's'}`;
 
     const names = {};
     data.forEach(m => { names[m.user_id] = m.profiles?.display_name || 'Unknown'; });
@@ -58,14 +58,10 @@ async function loadMembersList() {
     // Received and sent are tracked separately so the list shows who is earning
     // from others rather than just who is busy. Senders are debited the full
     // amount and recipients credited net of the fee, mirroring the balance
-    // changes send_currency actually applies.
+    // changes send_currency actually applies (group_member_flows does the sums).
     const flows = {};
-    const flowFor = id => (flows[id] || (flows[id] = { in: 0, out: 0 }));
-    (txns || []).forEach(t => {
-        const amount = Number(t.amount) || 0;
-        const fee = Number(t.fee) || 0;
-        if (t.from_user) flowFor(t.from_user).out += amount;
-        if (t.to_user) flowFor(t.to_user).in += amount - fee;
+    (flowRows || []).forEach(r => {
+        if (r.user_id) flows[r.user_id] = { in: Number(r.received) || 0, out: Number(r.sent) || 0 };
     });
 
     const sym = esc(selectedGroup.currency_symbol);

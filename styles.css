@@ -3499,6 +3499,25 @@ body.drag-sort-active * { user-select: none; -webkit-user-select: none; }
     width: 22px;
     height: 22px;
 }
+.new-contact-selfie-library {
+    /* Left of the shutter, mirroring Switch camera on the right. */
+    position: absolute;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 2.75rem);
+    right: calc(50% + 4.25rem);
+    width: 3rem;
+    height: 3rem;
+    border: 2px solid rgba(255,255,255,0.85);
+    border-radius: 12px;
+    background: rgba(0,0,0,0.45);
+    color: #fff;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1;
+}
+.new-contact-selfie-library.hidden { display: none; }
+.new-contact-selfie-library svg.lucide-icon { width: 22px; height: 22px; }
 .new-contact-selfie-flash {
     position: absolute;
     top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
@@ -6671,3 +6690,34 @@ body.offer-screen-open { overflow: hidden; }
 /* Several kinds on one offering */
 .offer-kinds-row { display: inline-flex; flex-wrap: wrap; gap: 4px; flex: none; max-width: 70%; }
 .feed-offer-meta { flex-wrap: wrap; }
+
+/* ===== Offerings microanimations (same easing as the rest of the app) ===== */
+/* Map card rises into place when it opens */
+.map-home-card.card-enter { animation: mapCardIn .38s var(--pay-spring); }
+@keyframes mapCardIn { from { transform: translateY(24px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
+/* Something you just posted drops onto the map, with a ripple */
+.map-home-offer.just-posted { animation: pinDrop .6s var(--pay-spring); }
+.map-home-offer.just-posted::after {
+    content: ''; position: absolute; inset: -3px; border-radius: 14px; pointer-events: none;
+    border: 3px solid var(--primary-color); animation: pinRipple 1s var(--pay-out) .25s 2 backwards;
+}
+@keyframes pinDrop { 0% { transform: translateY(-38px) scale(.6); opacity: 0; } 60% { opacity: 1; } 100% { transform: scale(1.12); } }
+@keyframes pinRipple { from { transform: scale(1); opacity: .9; } to { transform: scale(2.1); opacity: 0; } }
+/* Chips, kind pills and Free/Price: a small press, and a smooth colour change */
+.offer-chip, .offer-kind-pill { transition: transform .18s var(--pay-spring), background-color .2s ease, border-color .2s ease, color .2s ease; }
+.offer-chip:active, .offer-kind-pill:active { transform: scale(.93); }
+/* A photo you just added pops into the strip */
+.offer-photo-tile.pop-in { animation: photoPop .42s var(--pay-spring); }
+@keyframes photoPop { from { transform: scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
+/* Camera: shutter press and blink; flash button pops when toggled */
+.new-contact-selfie-capture { transition: transform .15s var(--pay-spring); }
+.new-contact-selfie-capture:active { transform: translateX(-50%) scale(.9); }
+.camera-shutter-blink { position: absolute; inset: 0; background: #000; pointer-events: none; z-index: 2; animation: shutterBlink .3s ease-out forwards; }
+@keyframes shutterBlink { 0% { opacity: .85; } 100% { opacity: 0; } }
+.new-contact-selfie-flash, .new-contact-selfie-library, .new-contact-selfie-flip { transition: transform .18s var(--pay-spring), background-color .2s ease; }
+.new-contact-selfie-flash:active, .new-contact-selfie-library:active, .new-contact-selfie-flip:active { transform: scale(.88); }
+@media (prefers-reduced-motion: reduce) {
+    .map-home-card.card-enter, .map-home-offer.just-posted, .map-home-offer.just-posted::after,
+    .offer-photo-tile.pop-in, .camera-shutter-blink { animation: none; }
+    .offer-chip:active, .offer-kind-pill:active, .new-contact-selfie-capture:active { transform: none; }
+}

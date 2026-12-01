@@ -451,7 +451,7 @@ function openMapHomeItemCard(item) {
 }
 
 /** Show one offering on the Map with its card open (after posting, or from the Feed). */
-function mapHomeShowOffering(id) {
+function mapHomeShowOffering(id, { justPosted = false } = {}) {
     const o = typeof getOffering === 'function' ? getOffering(id) : null;
     if (!o) return;
     if (!offeringMatchesFilter(o)) setOfferingKindFilter('');
@@ -461,6 +461,13 @@ function mapHomeShowOffering(id) {
         mapHomeUserMoved = true;
         mapHome.setView([o.lat, o.lng], Math.max(mapHome.getZoom(), MAP_HOME_SHOW_ZOOM), { animate: false });
         openMapHomeOfferingCard(id);
+        if (justPosted) {
+            // Microanimation: what you just posted drops onto the map with a ripple.
+            requestAnimationFrame(() => {
+                const pin = document.querySelector('#mapHomeMap .map-home-offer.selected');
+                if (pin) pin.classList.add('just-posted');
+            });
+        }
     });
 }
 
@@ -635,6 +642,13 @@ function setMapHomeCardHtml(card, html, label, kind) {
         if (typeof refreshLucideIcons === 'function') refreshLucideIcons();
     }
     card.setAttribute('aria-label', label);
+    if (card.classList.contains('hidden')) {
+        // Microanimation: the card rises into place when it opens.
+        card.classList.remove('card-enter');
+        void card.offsetWidth;
+        card.classList.add('card-enter');
+        setTimeout(() => card.classList.remove('card-enter'), 420);
+    }
     card.classList.remove('hidden');
 }
 

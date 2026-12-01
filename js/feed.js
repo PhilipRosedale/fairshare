@@ -7,7 +7,11 @@
 
 function openFeed() {
     if (typeof initOfferingFilter === 'function') initOfferingFilter();
+    const startedAt = performance.now();
     renderFeed();
+    if (typeof playListCascade === 'function') {
+        playListCascade(document.getElementById('feedContent'), '.feed-near, .feed-offer', startedAt);
+    }
     ensureMapHomeProfiles().then(renderFeed);
     if (currentUser && typeof loadContactLocations === 'function') {
         loadContactLocations().catch(() => {});
@@ -20,13 +24,16 @@ function renderFeed() {
     const el = document.getElementById('feedContent');
     if (!el) return;
     const kindFilter = typeof offeringKindFilter !== 'undefined' ? offeringKindFilter : [];
-    const sharers = kindFilter.length ? [] : getMapHomeSharers();
+    // Only people who are live right now: someone last seen weeks ago isn't
+    // "sharing with you" in any useful sense, and the greyed rows were clutter.
+    // The Map and Contacts still show everyone.
+    const sharers = kindFilter.length ? [] : getMapHomeSharers().filter(s => s.live);
     const offerings = typeof getShownOfferings === 'function' ? getShownOfferings() : [];
     let html = '';
     if (sharers.length) {
         html += `
             <section class="feed-near" aria-label="Sharing location with you">
-                <div class="feed-near-label">Sharing location with you</div>
+                <div class="feed-near-label">Sharing location now</div>
                 <div class="feed-near-row">
                     ${sharers.map(renderFeedSharer).join('')}
                 </div>

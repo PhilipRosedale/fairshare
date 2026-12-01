@@ -650,7 +650,7 @@ function renderOfferPhotos({ scroll } = {}) {
         return;
     }
     const tiles = d.photos.map((p, i) => `
-        <div class="offer-photo-tile">
+        <div class="offer-photo-tile${p.justAdded ? ' pop-in' : ''}">
             <button type="button" class="offer-photo-open" onclick="openOfferPhotoMenu(${i})" aria-label="Photo ${i + 1}${i === 0 ? ', the cover' : ''}">
                 <img src="${escOfferAttr(p.preview || p.url)}" alt="">
             </button>
@@ -701,6 +701,7 @@ function openOfferCamera() {
     openCameraOverlay({
         banner: "Take a photo of what you're offering",
         facingMode: 'environment',
+        onLibrary: () => chooseOfferPhotosFromLibrary(),
         onUse: async (canvas) => {
             if (!offerDraft) return;
             addOfferPhoto(await canvasToChatFile(canvas));
@@ -743,8 +744,10 @@ function chooseOfferPhotosFromLibrary() {
 function addOfferPhoto(file) {
     const d = offerDraft;
     if (!d || !file || d.photos.length >= OFFERING_PHOTO_MAX) return;
-    d.photos.push({ file, preview: URL.createObjectURL(file) });
+    const photo = { file, preview: URL.createObjectURL(file), justAdded: true };
+    d.photos.push(photo);
     renderOfferPhotos({ scroll: 'end' });
+    photo.justAdded = false;
 }
 
 function removeOfferPhotoAt(i) {
@@ -1235,7 +1238,7 @@ function renderOfferFoot() {
     if (!el || !d) return;
     el.textContent = d.kinds.has('gather') && d.startsAt
         ? 'Shown until a few hours after it starts, or until you end it.'
-        : 'Shown for 2 weeks, or until you mark it taken.';
+        : 'Shown for 2 weeks, or until you take it down.';
 }
 
 // ---- Price ---------------------------------------------------------------------
@@ -1391,16 +1394,25 @@ function applyOfferAudienceDefaults(d) {
     }
 }
 
-/** The Visible row: "Contacts, Oak Park Neighbors". */
+/** The Visible row: "Contacts, Oak Park Neighbors", or with many groups
+ *  "Contacts and all 14 groups" / "Contacts and 5 groups", so it fits on a line. */
 function renderOfferAudience() {
     const el = document.getElementById('offerVisibleVal');
     const d = offerDraft;
     if (!el || !d) return;
+    const groups = offerGroups.filter(g => d.groupIds.has(g.id));
     const names = [];
     if (d.toContacts) names.push('Contacts');
-    offerGroups.forEach(g => { if (d.groupIds.has(g.id)) names.push(g.name); });
-    el.textContent = names.join(', ') || 'Choose who';
-    el.classList.toggle('missing', !names.length);
+    let text;
+    if (groups.length <= 2) {
+        text = names.concat(groups.map(g => g.name)).join(', ');
+    } else {
+        const all = groups.length === offerGroups.length;
+        const g = `${all ? 'all ' : ''}${groups.length} groups`;
+        text = names.length ? `${names.join(', ')} and ${g}` : g[0].toUpperCase() + g.slice(1);
+    }
+    el.textContent = text || 'Choose who';
+    el.classList.toggle('missing', !text);
     if (offerDrawer === 'visible') renderOfferDrawerContent();
 }
 
@@ -1569,7 +1581,7 @@ async function postOffering() {
         // Make sure the filter doesn't hide what you just posted.
         if (!offeringMatchesFilter({ kinds })) setOfferingKindFilter('');
         await loadOfferings({ force: true });
-        if (typeof mapHomeShowOffering === 'function') mapHomeShowOffering(id);
+        if (typeof mapHomeShowOffering === 'function') mapHomeShowOffering(id, { justPosted: !editing });
     } catch (e) {
         // The save failed after the upload: those copies would be orphans.
         fresh.forEach(removeOfferingPhoto);

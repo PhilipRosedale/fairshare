@@ -1759,6 +1759,7 @@ function _resetSelfieOverlayUi() {
     if (review) review.classList.add('hidden');
     if (flipBtn) flipBtn.style.display = '';
     _updateCameraMirrorClasses();
+    _updateCameraFlashButton();
 }
 
 function _stopSelfieCamera() {
@@ -1768,6 +1769,69 @@ function _stopSelfieCamera() {
     }
     const video = document.getElementById('newContactSelfieVideo');
     if (video) video.srcObject = null;
+    const flashBtn = document.getElementById('newContactSelfieFlashBtn');
+    if (flashBtn) flashBtn.classList.add('hidden');
+}
+
+// ---- Flash -------------------------------------------------------------------
+// Rear camera: the phone's torch, turned on just for the shot, where the browser
+// lets a web page use it (track capability "torch"; Android Chrome does, some
+// iPhone versions don't, and then the button stays hidden on the rear camera).
+// Front camera: the screen goes white for a moment, like the iPhone's selfie flash.
+// The choice is remembered on this device.
+const CAMERA_FLASH_KEY = 'union_camera_flash';
+let cameraFlashOn = (() => { try { return localStorage.getItem(CAMERA_FLASH_KEY) === '1'; } catch (_) { return false; } })();
+
+function _cameraTorchTrack() {
+    const track = newContactSelfieStream && newContactSelfieStream.getVideoTracks()[0];
+    if (!track || typeof track.getCapabilities !== 'function') return null;
+    try { return track.getCapabilities().torch ? track : null; } catch (_) { return null; }
+}
+
+function _cameraFlashAvailable() {
+    return cameraFacingMode === 'user' || !!_cameraTorchTrack();
+}
+
+function _updateCameraFlashButton() {
+    const btn = document.getElementById('newContactSelfieFlashBtn');
+    if (!btn) return;
+    const show = !!newContactSelfieStream && !pendingSelfieCanvas && _cameraFlashAvailable();
+    btn.classList.toggle('hidden', !show);
+    btn.classList.toggle('on', cameraFlashOn);
+    btn.setAttribute('aria-pressed', cameraFlashOn ? 'true' : 'false');
+    btn.setAttribute('aria-label', cameraFlashOn ? 'Flash on' : 'Flash off');
+    btn.innerHTML = `<i data-lucide="${cameraFlashOn ? 'zap' : 'zap-off'}" aria-hidden="true"></i>`;
+    if (typeof refreshLucideIcons === 'function') refreshLucideIcons();
+}
+
+function toggleCameraFlash() {
+    cameraFlashOn = !cameraFlashOn;
+    try { localStorage.setItem(CAMERA_FLASH_KEY, cameraFlashOn ? '1' : '0'); } catch (_) {}
+    _updateCameraFlashButton();
+}
+
+const _cameraWait = ms => new Promise(r => setTimeout(r, ms));
+
+/** Light the scene (if Flash is on), run grab(), then put the light out. */
+async function _withCameraFlash(grab) {
+    if (!cameraFlashOn || !_cameraFlashAvailable()) return grab();
+    if (cameraFacingMode === 'user') {
+        const el = document.createElement('div');
+        el.className = 'camera-screen-flash';
+        document.body.appendChild(el);
+        requestAnimationFrame(() => el.classList.add('on'));
+        await _cameraWait(260);          // the camera adjusts to the bright screen
+        try { return grab(); } finally {
+            el.classList.remove('on');
+            setTimeout(() => el.remove(), 200);
+        }
+    }
+    const track = _cameraTorchTrack();
+    try { await track.applyConstraints({ advanced: [{ torch: true }] }); } catch (_) { return grab(); }
+    await _cameraWait(450);              // give exposure a moment to settle
+    try { return grab(); } finally {
+        track.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {});
+    }
 }
 
 async function _startSelfieCamera(facingMode) {
@@ -1782,6 +1846,7 @@ async function _startSelfieCamera(facingMode) {
     video.srcObject = newContactSelfieStream;
     await video.play();
     _updateCameraMirrorClasses();
+    _updateCameraFlashButton();
 }
 
 function _showSelfieReviewUi(canvas) {
@@ -1801,6 +1866,7 @@ function _showSelfieReviewUi(canvas) {
     if (review) review.classList.remove('hidden');
     if (flipBtn) flipBtn.style.display = 'none';
     _updateCameraMirrorClasses();
+    _updateCameraFlashButton();
 }
 
 async function _openCameraOverlay(bannerText, facingMode = 'user') {
@@ -1899,11 +1965,13 @@ async function captureContactSelfie() {
     const btn = document.getElementById('newContactSelfieCaptureBtn');
     if (btn) btn.disabled = true;
 
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(video, 0, 0);
+    const canvas = await _withCameraFlash(() => {
+        const c = document.createElement('canvas');
+        c.width = video.videoWidth;
+        c.height = video.videoHeight;
+        c.getContext('2d').drawImage(video, 0, 0);
+        return c;
+    });
 
     _showSelfieReviewUi(canvas);
     if (btn) btn.disabled = false;

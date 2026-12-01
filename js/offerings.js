@@ -311,40 +311,63 @@ function getOfferingPosterLine(o) {
     return [o.is_mine ? 'Your offering' : o.known_as, o.place_label, getOfferingAge(o)].filter(Boolean).join(' · ');
 }
 
-/** The Map's card for one offering. */
+/** The Map's card for one offering: a compact row, so the map stays visible.
+ *  The cover photo is a thumbnail; tap it to see the photos full size. */
 function buildOfferingSheetHtml(o) {
     const id = escOfferAttr(o.id);
     const { title, rest } = splitOfferingDescription(o);
     const dist = getOfferingDistanceText(o);
+    const urls = getOfferingPhotoUrls(o);
+    const kind = (o.kinds && o.kinds[0]) || o.kind || 'lend';
+    const thumb = urls.length
+        ? `<button type="button" class="offer-sheet-thumb" onclick="offeringShowPhotos('${id}')" aria-label="See photos">
+                <img src="${escOfferAttr(urls[0])}" alt="" loading="lazy">
+                ${urls.length > 1 ? `<span class="offer-sheet-thumb-n">${urls.length}</span>` : ''}
+           </button>`
+        : `<span class="offer-sheet-thumb offer-noimg kind-${escOfferAttr(kind)}">${offeringIconSvg((OFFERING_KINDS[kind] || OFFERING_KINDS.lend).icon)}</span>`;
     const actions = o.is_mine ? `
             <button type="button" class="map-home-card-btn primary" onclick="offeringEdit('${id}')"><i data-lucide="pencil" aria-hidden="true"></i>Edit</button>
             <button type="button" class="map-home-card-btn" onclick="offeringClose('${id}')"><i data-lucide="check" aria-hidden="true"></i>${esc(getOfferingCloseLabel(o))}</button>`
         : `
             <button type="button" class="map-home-card-btn primary" onclick="offeringMessage('${id}')"><i data-lucide="message-circle" aria-hidden="true"></i>Message</button>
             <button type="button" class="map-home-card-btn" onclick="offeringDirections('${id}')"><i data-lucide="navigation" aria-hidden="true"></i>Directions</button>`;
+    const whoLine = [o.is_mine ? 'You' : (o.poster_name || 'Someone'), o.place_label, getOfferingAge(o)].filter(Boolean).join(' · ');
     return `
-        ${offeringPhotosHtml(o, 'offer-sheet-photo')}
         <div class="offer-sheet-body">
-            <div class="offer-sheet-top">
-                <span class="offer-kinds-row">${offeringKindPillHtml(o)}</span>
-                <span class="offer-sheet-price">${esc(getOfferingPriceLine(o))}</span>
-                <button type="button" class="map-home-card-close" onclick="closeMapHomeCard()" aria-label="Close"><i data-lucide="x" aria-hidden="true"></i></button>
-            </div>
-            ${title ? `<div class="offer-sheet-title">${esc(title)}</div>` : `<div class="offer-sheet-title">${esc(getOfferingTitle(o))}</div>`}
-            ${rest ? `<div class="offer-sheet-text">${esc(rest)}</div>` : ''}
-            <div class="offer-sheet-poster">
-                ${offeringPosterAvatarHtml(o, 'offer-sheet-avatar')}
-                <div class="offer-sheet-who">
-                    <b>${esc(o.is_mine ? 'You' : (o.poster_name || 'Someone'))}</b>
-                    <span>${esc(getOfferingPosterLine(o))}</span>
+            <div class="offer-sheet-main">
+                ${thumb}
+                <div class="offer-sheet-info">
+                    <div class="offer-sheet-top">
+                        <span class="offer-kinds-row">${offeringKindPillHtml(o)}</span>
+                        <span class="offer-sheet-price">${esc(getOfferingPriceLine(o))}</span>
+                    </div>
+                    <div class="offer-sheet-title">${esc(title || getOfferingTitle(o))}</div>
+                    ${rest ? `<div class="offer-sheet-text">${esc(rest)}</div>` : ''}
+                    <div class="offer-sheet-who">
+                        ${offeringPosterAvatarHtml(o, 'offer-sheet-avatar')}
+                        <span>${esc(whoLine)}</span>
+                        ${dist ? `<b class="offer-sheet-dist">${esc(dist)}</b>` : ''}
+                    </div>
                 </div>
-                ${dist ? `<span class="offer-sheet-dist">${esc(dist)}</span>` : ''}
+                <button type="button" class="map-home-card-close" onclick="closeMapHomeCard()" aria-label="Close"><i data-lucide="x" aria-hidden="true"></i></button>
             </div>
             <div class="map-home-card-actions">
                 ${actions}
                 <button type="button" class="map-home-card-btn icon" onclick="openOfferingMenu('${id}')" aria-label="More"><i data-lucide="ellipsis" aria-hidden="true"></i></button>
             </div>
         </div>`;
+}
+
+/** The photos of an offering, full size, from the Map card's thumbnail. */
+function offeringShowPhotos(id) {
+    const o = getOffering(id);
+    const urls = o ? getOfferingPhotoUrls(o) : [];
+    if (!urls.length) return;
+    if (typeof openLightbox === 'function') {
+        openLightbox(urls[0], '', getOfferingTitle(o));
+    } else {
+        window.open(urls[0], '_blank', 'noopener');
+    }
 }
 
 // ============================================================================
@@ -562,6 +585,7 @@ function openOfferDrawer(which) {
     if (title) {
         title.textContent = which === 'where' ? 'Where'
             : which === 'visible' ? 'Who can see it'
+            : which === 'photos' ? 'Arrange photos'
             : (getOfferUnits(d).length ? 'Currency and unit' : 'Currency');
     }
     renderOfferDrawerContent();
@@ -569,6 +593,7 @@ function openOfferDrawer(which) {
     requestAnimationFrame(() => {
         drawer.classList.add('open');
         if (which === 'where') createOfferWhereMap();
+        if (which === 'photos') renderOfferDrawerContent();   // now it has a real width
     });
 }
 
@@ -582,6 +607,8 @@ function renderOfferDrawerContent() {
         renderOfferExact();
     } else if (offerDrawer === 'visible') {
         renderOfferVisibleDrawer(content);
+    } else if (offerDrawer === 'photos') {
+        renderOfferArrangeDrawer(content);
     } else {
         renderOfferPriceDrawer(content);
     }
@@ -634,7 +661,11 @@ function renderOfferPhotos({ scroll } = {}) {
         <button type="button" class="offer-photo-add" onclick="openOfferAddPhotoMenu()">
             ${offeringIconSvg('camera')}<span>Add</span>
         </button>` : '';
-    el.innerHTML = `<div class="offer-photo-strip">${tiles}${add}</div>`;
+    const arrange = d.photos.length > 1 ? `
+        <button type="button" class="offer-photo-arrange" onclick="openOfferDrawer('photos')">
+            ${offeringIconSvg('grip')}<span>Reorder or change the cover</span>
+        </button>` : '';
+    el.innerHTML = `<div class="offer-photo-strip">${tiles}${add}</div>${arrange}`;
     const strip = el.querySelector('.offer-photo-strip');
     if (!strip) return;
     if (scroll === 'end') strip.scrollLeft = strip.scrollWidth;
@@ -660,6 +691,7 @@ function openOfferPhotoMenu(i) {
     if (!d || !d.photos[i]) return;
     const items = [];
     if (i > 0) items.push({ label: 'Make it the cover', action: () => moveOfferPhotoToFront(i) });
+    if (d.photos.length > 1) items.push({ label: 'Reorder photos', action: () => openOfferDrawer('photos') });
     items.push({ label: 'Remove photo', danger: true, action: () => removeOfferPhotoAt(i) });
     openOfferingActionSheet(items);
 }
@@ -728,6 +760,147 @@ function moveOfferPhotoToFront(i) {
     if (!d || !d.photos[i] || i === 0) return;
     const [p] = d.photos.splice(i, 1);
     d.photos.unshift(p);
+    renderOfferPhotos({ scroll: 'start' });
+}
+
+// ---- Arrange photos ------------------------------------------------------------
+//
+// A sheet with the photos as a grid. Drag a photo to change the order; tap one
+// to make it the cover (it moves to the front). The tiles sit at absolute
+// positions worked out from their place in the order, so while you drag, the
+// others slide out of the way and nothing is re-rendered under your finger.
+
+const OFFER_ARRANGE_COLS = 3;
+const OFFER_ARRANGE_GAP = 8;
+let offerArrange = null;   // { el, size, order: [photo indexes], drag }
+
+function renderOfferArrangeDrawer(content) {
+    const d = offerDraft;
+    if (!d) return;
+    content.innerHTML = `
+        <p class="offer-arrange-hint">Drag to change the order. Tap a photo to make it the cover.</p>
+        <div class="offer-arrange-grid" id="offerArrangeGrid"></div>`;
+    const grid = document.getElementById('offerArrangeGrid');
+    // Phone width gives about 110 px tiles; wider screens stop at 120 so it stays a small grid.
+    // The sheet may still be hidden on the first render, so fall back to the window.
+    const width = grid.clientWidth || Math.min(window.innerWidth, 600) - 32;
+    const size = Math.min(120, Math.floor((width - OFFER_ARRANGE_GAP * (OFFER_ARRANGE_COLS - 1)) / OFFER_ARRANGE_COLS));
+    const rows = Math.ceil(d.photos.length / OFFER_ARRANGE_COLS);
+    grid.style.height = `${rows * size + (rows - 1) * OFFER_ARRANGE_GAP}px`;
+    grid.innerHTML = d.photos.map((p, i) => `
+        <div class="offer-arrange-tile" data-i="${i}" style="width:${size}px;height:${size}px">
+            <img src="${escOfferAttr(p.preview || p.url)}" alt="" draggable="false">
+            <span class="offer-arrange-num"></span>
+        </div>`).join('');
+    offerArrange = { grid, size, order: d.photos.map((_, i) => i), drag: null };
+    grid.querySelectorAll('.offer-arrange-tile').forEach(t => {
+        t.addEventListener('pointerdown', onOfferArrangeDown);
+    });
+    layoutOfferArrange();
+}
+
+function offerArrangeSlot(pos) {
+    const a = offerArrange;
+    const col = pos % OFFER_ARRANGE_COLS;
+    const row = Math.floor(pos / OFFER_ARRANGE_COLS);
+    return { x: col * (a.size + OFFER_ARRANGE_GAP), y: row * (a.size + OFFER_ARRANGE_GAP) };
+}
+
+function layoutOfferArrange() {
+    const a = offerArrange;
+    if (!a) return;
+    a.order.forEach((photoIndex, pos) => {
+        const t = a.grid.querySelector(`.offer-arrange-tile[data-i="${photoIndex}"]`);
+        if (!t) return;
+        const num = t.querySelector('.offer-arrange-num');
+        if (num) num.textContent = pos === 0 ? 'Cover' : String(pos + 1);
+        t.classList.toggle('cover', pos === 0);
+        if (a.drag && a.drag.tile === t) return;   // follows the finger instead
+        const { x, y } = offerArrangeSlot(pos);
+        t.style.transform = `translate(${x}px, ${y}px)`;
+    });
+}
+
+function onOfferArrangeDown(e) {
+    const a = offerArrange;
+    if (!a || a.drag || (e.button != null && e.button > 0)) return;
+    const tile = e.currentTarget;
+    const photoIndex = Number(tile.dataset.i);
+    const pos = a.order.indexOf(photoIndex);
+    const gridRect = a.grid.getBoundingClientRect();
+    const slot = offerArrangeSlot(pos);
+    a.drag = {
+        tile, photoIndex, moved: false, pointerId: e.pointerId,
+        startX: e.clientX, startY: e.clientY,
+        offX: e.clientX - gridRect.left - slot.x, offY: e.clientY - gridRect.top - slot.y
+    };
+    try { tile.setPointerCapture(e.pointerId); } catch (_) {}
+    tile.addEventListener('pointermove', onOfferArrangeMove);
+    tile.addEventListener('pointerup', onOfferArrangeUp);
+    tile.addEventListener('pointercancel', onOfferArrangeUp);
+}
+
+function onOfferArrangeMove(e) {
+    const a = offerArrange;
+    const g = a && a.drag;
+    if (!g || e.pointerId !== g.pointerId) return;
+    if (!g.moved) {
+        if (Math.hypot(e.clientX - g.startX, e.clientY - g.startY) < 6) return;
+        g.moved = true;
+        g.tile.classList.add('dragging');
+    }
+    e.preventDefault();
+    const gridRect = a.grid.getBoundingClientRect();
+    const x = e.clientX - gridRect.left - g.offX;
+    const y = e.clientY - gridRect.top - g.offY;
+    g.tile.style.transform = `translate(${x}px, ${y}px) scale(1.06)`;
+    // The slot under the tile's centre is where it would land.
+    const cx = x + a.size / 2, cy = y + a.size / 2;
+    const step = a.size + OFFER_ARRANGE_GAP;
+    const col = Math.max(0, Math.min(OFFER_ARRANGE_COLS - 1, Math.floor(cx / step)));
+    const row = Math.max(0, Math.floor(cy / step));
+    const target = Math.max(0, Math.min(a.order.length - 1, row * OFFER_ARRANGE_COLS + col));
+    const from = a.order.indexOf(g.photoIndex);
+    if (target !== from) {
+        a.order.splice(from, 1);
+        a.order.splice(target, 0, g.photoIndex);
+        layoutOfferArrange();
+    }
+}
+
+function onOfferArrangeUp(e) {
+    const a = offerArrange;
+    const g = a && a.drag;
+    if (!g || e.pointerId !== g.pointerId) return;
+    g.tile.removeEventListener('pointermove', onOfferArrangeMove);
+    g.tile.removeEventListener('pointerup', onOfferArrangeUp);
+    g.tile.removeEventListener('pointercancel', onOfferArrangeUp);
+    g.tile.classList.remove('dragging');
+    a.drag = null;
+    if (!g.moved && e.type === 'pointerup') {
+        // A tap: this one becomes the cover.
+        const from = a.order.indexOf(g.photoIndex);
+        if (from > 0) {
+            a.order.splice(from, 1);
+            a.order.unshift(g.photoIndex);
+        }
+    }
+    layoutOfferArrange();
+    applyOfferArrangeOrder();
+}
+
+/** Apply the grid's order to the draft at once, like the other sheets do. */
+function applyOfferArrangeOrder() {
+    const a = offerArrange;
+    const d = offerDraft;
+    if (!a || !d) return;
+    if (a.order.every((photoIndex, pos) => photoIndex === pos)) return;
+    d.photos = a.order.map(i => d.photos[i]);
+    // The tiles keep pointing at the new positions from here on.
+    a.grid.querySelectorAll('.offer-arrange-tile').forEach(t => {
+        t.dataset.i = String(a.order.indexOf(Number(t.dataset.i)));
+    });
+    a.order = d.photos.map((_, i) => i);
     renderOfferPhotos({ scroll: 'start' });
 }
 

@@ -3466,8 +3466,11 @@ body.drag-sort-active * { user-select: none; -webkit-user-select: none; }
     top: 0;
     left: 0;
     right: 0;
-    padding: 1rem 1.5rem;
+    /* Room on both sides for the round buttons (flash left, close right), so the
+       words never run underneath them. Long banners wrap to a second line. */
+    padding: 1rem 3.75rem 1.5rem;
     padding-top: calc(env(safe-area-inset-top, 0px) + 1rem);
+    line-height: 1.3;
     background: linear-gradient(to bottom, rgba(0,0,0,0.65) 0%, transparent 100%);
     color: #fff;
     font-size: 1.1rem;
@@ -3476,6 +3479,27 @@ body.drag-sort-active * { user-select: none; -webkit-user-select: none; }
     pointer-events: none;
 }
 .new-contact-selfie-flip {
+    /* Beside the shutter, like the phone's own camera. */
+    position: absolute;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 2.75rem);
+    left: calc(50% + 4.25rem);
+    background: rgba(0,0,0,0.45);
+    color: #fff;
+    border: none;
+    border-radius: 50%;
+    width: 3rem;
+    height: 3rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1;
+}
+.new-contact-selfie-flip svg.lucide-icon {
+    width: 22px;
+    height: 22px;
+}
+.new-contact-selfie-flash {
     position: absolute;
     top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
     left: 1rem;
@@ -3491,10 +3515,15 @@ body.drag-sort-active * { user-select: none; -webkit-user-select: none; }
     justify-content: center;
     z-index: 1;
 }
-.new-contact-selfie-flip svg.lucide-icon {
-    width: 18px;
-    height: 18px;
+.new-contact-selfie-flash.hidden { display: none; }
+.new-contact-selfie-flash.on { background: #ffd84d; color: #1a2433; }
+.new-contact-selfie-flash svg.lucide-icon { width: 18px; height: 18px; }
+/* Front camera "flash": the screen goes bright white for a moment, like the iPhone camera. */
+.camera-screen-flash {
+    position: fixed; inset: 0; z-index: 100000; background: #fff; opacity: 0; pointer-events: none;
+    transition: opacity 0.08s ease;
 }
+.camera-screen-flash.on { opacity: 1; }
 .new-contact-selfie-skip {
     position: absolute;
     top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
@@ -6231,27 +6260,46 @@ body.map-screen-active { overflow: hidden; }
     box-shadow: 0 0 0 3px var(--primary-color), 0 6px 14px rgba(0, 0, 0, 0.3);
 }
 
-/* Map card for an offering: photo on top, then the details */
+/* Map card for an offering: one compact row (thumbnail, kind and price, title,
+   who and where), then the actions. Small on purpose, so the map stays usable. */
 .map-home-card { max-height: calc(100% - 64px); overflow-y: auto; }
-.map-home-card[data-kind="offering"] { padding: 0; }
-.offer-sheet-photo { display: block; width: 100%; height: 180px; object-fit: cover; background: var(--light-gray); }
-.offer-sheet-body { padding: 14px; }
-.offer-sheet-top { display: flex; align-items: center; gap: 8px; }
+.map-home-card[data-kind="offering"] { padding: 12px 12px 12px; }
+.offer-sheet-main { display: flex; align-items: flex-start; gap: 12px; }
+.offer-sheet-thumb {
+    position: relative; flex: none; width: 76px; height: 76px; padding: 0; border: 0;
+    border-radius: 12px; overflow: hidden; background: var(--light-gray); cursor: pointer;
+    display: grid; place-items: center;
+}
+.offer-sheet-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.offer-sheet-thumb.offer-noimg svg { width: 46%; height: 46%; }
+.offer-sheet-thumb-n {
+    position: absolute; right: 5px; bottom: 5px; min-width: 18px; height: 18px; padding: 0 5px;
+    border-radius: 9px; background: rgba(0, 0, 0, 0.6); color: var(--white);
+    font-size: 0.7rem; font-weight: 700; line-height: 18px; text-align: center;
+}
+.offer-sheet-info { flex: 1; min-width: 0; }
+.offer-sheet-top { display: flex; align-items: center; gap: 8px; min-height: 22px; }
 .offer-sheet-price {
-    flex: 1; min-width: 0; font-size: 0.95rem; font-weight: 700; color: var(--accent-color);
+    flex: 1; min-width: 0; font-size: 0.9rem; font-weight: 700; color: var(--accent-color);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.offer-sheet-title { margin-top: 10px; font-size: 1.08rem; font-weight: 700; line-height: 1.3; color: var(--cd-text, #1a2433); }
-.offer-sheet-text { margin-top: 4px; font-size: 0.92rem; line-height: 1.45; color: var(--text-color); white-space: pre-line; }
-.offer-sheet-poster {
-    display: flex; align-items: center; gap: 10px;
-    margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--medium-gray);
+.offer-sheet-title {
+    margin-top: 5px; font-size: 1.02rem; font-weight: 700; line-height: 1.25; color: var(--cd-text, #1a2433);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
-.offer-sheet-avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; font-size: 0.95rem; }
-.offer-sheet-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.offer-sheet-who b { font-size: 0.92rem; color: var(--accent-color); }
-.offer-sheet-who span { font-size: 0.8rem; color: var(--dark-gray); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.offer-sheet-dist { flex: none; font-size: 0.85rem; font-weight: 600; color: var(--dark-gray); }
+.offer-sheet-text {
+    margin-top: 2px; font-size: 0.86rem; line-height: 1.35; color: var(--text-color);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.offer-sheet-who {
+    display: flex; align-items: center; gap: 6px; margin-top: 7px;
+    font-size: 0.8rem; color: var(--dark-gray); min-width: 0;
+}
+.offer-sheet-who > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.offer-sheet-avatar { flex: none; width: 20px; height: 20px; border-radius: 50%; object-fit: cover; font-size: 0.6rem; }
+.offer-sheet-dist { flex: none; font-weight: 600; color: var(--dark-gray); }
+.map-home-card[data-kind="offering"] .map-home-card-close { flex: none; margin: -4px -4px 0 0; }
+.map-home-card[data-kind="offering"] .map-home-card-actions { margin-top: 10px; }
 .map-home-card-btn.icon { flex: none; width: 42px; padding: 0; }
 .map-home-group-thumb { flex: none; width: 40px; height: 40px; border-radius: 10px; object-fit: cover; }
 .map-home-group-thumb.offer-noimg svg { width: 55%; height: 55%; }
@@ -6328,6 +6376,33 @@ body.offer-screen-open { overflow: hidden; }
     color: var(--primary-color); font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer;
 }
 .offer-photo-add svg { width: 26px; height: 26px; }
+.offer-photo-arrange {
+    display: inline-flex; align-items: center; gap: 6px; margin: 8px 16px 0; padding: 4px 2px;
+    border: none; background: none; color: var(--primary-color); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+}
+.offer-photo-arrange svg { width: 15px; height: 15px; }
+
+/* Arrange photos sheet: a 3-column grid you drag to reorder */
+.offer-arrange-hint { margin: 0 0 12px; font-size: 0.88rem; color: var(--dark-gray); }
+.offer-arrange-grid { position: relative; margin-bottom: 8px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.offer-arrange-tile {
+    position: absolute; left: 0; top: 0; border-radius: 12px; overflow: hidden; cursor: grab;
+    background: var(--light-gray); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+    transition: transform 0.22s cubic-bezier(.2, .8, .2, 1), box-shadow 0.2s ease;
+    touch-action: none; -webkit-touch-callout: none;
+}
+.offer-arrange-tile img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.offer-arrange-tile.cover { box-shadow: 0 0 0 3px var(--primary-color), 0 2px 8px rgba(0, 0, 0, 0.15); }
+.offer-arrange-tile.dragging {
+    z-index: 2; cursor: grabbing; transition: box-shadow 0.2s ease;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+}
+.offer-arrange-num {
+    position: absolute; left: 6px; bottom: 6px; min-width: 20px; padding: 2px 7px; border-radius: 10px;
+    background: rgba(16, 25, 36, 0.62); color: var(--white); font-size: 0.72rem; font-weight: 700; text-align: center;
+}
+.offer-arrange-tile.cover .offer-arrange-num { background: var(--primary-color); }
+@media (prefers-reduced-motion: reduce) { .offer-arrange-tile { transition: none; } }
 
 /* Title and details, written straight onto the page */
 .offer-text { margin-top: 14px; }

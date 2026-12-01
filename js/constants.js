@@ -28,6 +28,10 @@ const APP_TIMING = Object.freeze({
     MAP_INVALIDATE_LONG_MS: 400
 });
 
+// The API returns at most this many rows per request (max_rows in Supabase's
+// API settings). A list that comes back this long may have been cut off.
+const API_MAX_ROWS = 1000;
+
 const LOCATION_DURATIONS = Object.freeze({
     HOUR_MS: APP_TIMING.HOUR_MS,
     DAY_MS: APP_TIMING.DAY_MS,

@@ -14,18 +14,9 @@ async function loadMyGroups(autoNavigateGroupId) {
         if (m.groups) m.groups = syncGroupInMyGroups(m.groups);
     });
 
-    // Fetch member counts for each group
-    const groupIds = myGroups.map(m => m.group_id);
-    if (groupIds.length > 0) {
-        const { data: counts } = await db
-            .from('members')
-            .select('group_id')
-            .in('group_id', groupIds)
-            .eq('status', 'active');
-        const countMap = {};
-        (counts || []).forEach(r => { countMap[r.group_id] = (countMap[r.group_id] || 0) + 1; });
-        myGroups.forEach(m => { m._memberCount = countMap[m.group_id] || 0; });
-    }
+    // Active member counts come with each group (groups.member_count, kept
+    // current by a trigger; see sql/perf-group-counts.sql).
+    myGroups.forEach(m => { m._memberCount = Number(m.groups?.member_count) || 0; });
 
     renderGroupList();
 
